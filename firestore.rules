@@ -1,0 +1,214 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function currentEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailDocId(id) {
+      return id is string
+        && id.size() >= 5
+        && id.size() <= 160
+        && id == id.lower()
+        && id.matches('^[^\\s@/]+@[^\\s@/]+\\.[^\\s@/]+$');
+    }
+
+    function isPermanentAdmin() {
+      return isVerifiedEmail() && currentEmail() in [
+        'danielecristinasilvasantos@gmail.com',
+        'christina.souza.2011@gmail.com',
+        'ja.nascimento@live.com'
+      ];
+    }
+
+    function isAdmin() {
+      return isPermanentAdmin()
+        || (isVerifiedEmail() && exists(/databases/$(database)/documents/admin_emails/$(currentEmail())));
+    }
+
+    function expectedAccessKeyHash() {
+      return 'e13b778ae833ca8c5d757c58e4a85bd71e08c05caedbd096e13ec3f7b228b43a';
+    }
+
+    function isValidStudentData(data) {
+      return data.keys().hasAll([
+          'protocol',
+          'fullName',
+          'category',
+          'belt',
+          'phone',
+          'photoDataUrl',
+          'photoSizeKb',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'protocol',
+          'fullName',
+          'category',
+          'belt',
+          'phone',
+          'photoDataUrl',
+          'photoSizeKb',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.protocol is string
+        && data.protocol.size() >= 8
+        && data.protocol.size() <= 24
+        && data.protocol.matches('^RN-[0-9]{4}-[A-Z0-9]{5}$')
+        && data.fullName is string
+        && data.fullName.size() >= 3
+        && data.fullName.size() <= 140
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 100
+        && data.belt is string
+        && data.belt.size() >= 3
+        && data.belt.size() <= 40
+        && data.phone is string
+        && data.phone.size() >= 10
+        && data.phone.size() <= 25
+        && data.photoDataUrl is string
+        && data.photoDataUrl.size() >= 30
+        && data.photoDataUrl.size() <= 480000
+        && data.photoDataUrl[0:23] == 'data:image/jpeg;base64,'
+        && (data.photoSizeKb is int || data.photoSizeKb is float)
+        && data.photoSizeKb > 0
+        && data.photoSizeKb <= 345
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminKeyProofData(data) {
+      return data.keys().hasAll(['keyHash', 'email', 'uid', 'createdAt'])
+        && data.keys().hasOnly(['keyHash', 'email', 'uid', 'createdAt'])
+        && data.keyHash is string
+        && data.keyHash.size() == 64
+        && data.keyHash == expectedAccessKeyHash()
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.email == data.email.lower()
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    function isValidAdminEmailData(data) {
+      return data.keys().hasAll(['email', 'addedByUid', 'proofId', 'createdAt'])
+        && data.keys().hasOnly(['email', 'name', 'addedByUid', 'proofId', 'createdAt'])
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 160
+        && data.email == data.email.lower()
+        && (!('name' in data) || (data.name is string && data.name.size() <= 100))
+        && data.addedByUid is string
+        && data.addedByUid == request.auth.uid
+        && isValidId(data.proofId)
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    match /students/{studentId} {
+      // Cadastro público permitido somente com validação estrita de esquema e tamanho
+      allow create: if isValidId(studentId)
+        && isValidStudentData(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      // Privacidade total: nenhum dado de aluno é exposto ao público
+      allow get: if isValidId(studentId) && isAdmin();
+      allow list: if isAdmin();
+      allow delete: if isValidId(studentId) && isAdmin();
+
+      // Edição exclusiva de administradores, preservando protocolo e createdAt
+      allow update: if isValidId(studentId)
+        && isValidStudentData(incoming())
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName',
+          'category',
+          'belt',
+          'phone',
+          'photoDataUrl',
+          'photoSizeKb',
+          'updatedAt'
+        ])
+        && incoming().protocol == existing().protocol
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    match /admin_key_proofs/{proofId} {
+      // Write-only: nenhuma leitura, listagem, edição ou exclusão permitida
+      allow read, update, delete: if false;
+
+      allow create: if isVerifiedEmail()
+        && isValidId(proofId)
+        && isValidAdminKeyProofData(incoming())
+        && (incoming().email == currentEmail() || isAdmin())
+        && existsAfter(/databases/$(database)/documents/admin_emails/$(incoming().email));
+    }
+
+    match /admin_emails/{emailId} {
+      allow get: if isVerifiedEmail()
+        && isValidEmailDocId(emailId)
+        && (emailId == currentEmail() || isAdmin());
+
+      allow list: if isAdmin();
+
+      // Criação exige WriteBatch atômico com admin_key_proofs válido (mesmo para ADMs existentes)
+      allow create: if isVerifiedEmail()
+        && isValidEmailDocId(emailId)
+        && isValidAdminEmailData(incoming())
+        && incoming().email == emailId
+        && (emailId == currentEmail() || isAdmin())
+        && getAfter(/databases/$(database)/documents/admin_key_proofs/$(incoming().proofId)).data.keyHash == expectedAccessKeyHash()
+        && getAfter(/databases/$(database)/documents/admin_key_proofs/$(incoming().proofId)).data.email == emailId
+        && getAfter(/databases/$(database)/documents/admin_key_proofs/$(incoming().proofId)).data.uid == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if isValidEmailDocId(emailId)
+        && isAdmin()
+        && !(emailId in [
+          'danielecristinasilvasantos@gmail.com',
+          'christina.souza.2011@gmail.com',
+          'ja.nascimento@live.com'
+        ]);
+    }
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "entities": {
+    "Student": {
+      "title": "Student",
+      "description": "Cadastro de aluno de Jiu-Jitsu do Projeto Social Renascer",
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24,
+          "pattern": "^RN-[0-9]{4}-[A-Z0-9]{5}$",
+          "description": "Número de protocolo único gerado no cadastro"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140,
+          "description": "Nome completo do aluno"
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Categoria ou descrição de idade e peso"
+        },
+        "belt": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "description": "Faixa atual de Jiu-Jitsu"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 25,
+          "description": "Telefone de contato do aluno ou responsável"
+        },
+        "photoDataUrl": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 480000,
+          "description": "Foto do aluno comprimida em Base64 JPEG (até 340 KB)"
+        },
+        "photoSizeKb": {
+          "type": "number",
+          "description": "Tamanho aproximado da foto comprimida em KB (até 340 KB)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na criação"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor na última atualização"
+        }
+      },
+      "required": [
+        "protocol",
+        "fullName",
+        "category",
+        "belt",
+        "phone",
+        "photoDataUrl",
+        "photoSizeKb",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminEmail": {
+      "title": "AdminEmail",
+      "description": "E-mail autorizado como administrador do painel",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "E-mail normalizado em minúsculas"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Nome opcional do administrador"
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "description": "UID do usuário autenticado que executou o WriteBatch"
+        },
+        "proofId": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID do documento de prova em admin_key_proofs gravado no mesmo batch"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor"
+        }
+      },
+      "required": ["email", "addedByUid", "proofId", "createdAt"]
+    },
+    "AdminKeyProof": {
+      "title": "AdminKeyProof",
+      "description": "Prova write-only do hash SHA-256 da chave de acesso para cadastro de administrador",
+      "type": "object",
+      "properties": {
+        "keyHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Hash SHA-256 em hexadecimal da chave informada"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "E-mail autorizado no mesmo WriteBatch"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "description": "UID do usuário autenticado"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do servidor"
+        }
+      },
+      "required": ["keyHash", "email", "uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Alunos cadastrados (criação pública validada; leitura/listagem/edição/exclusão restritas a ADMs)"
+    },
+    "/admin_emails/{emailId}": {
+      "schema": { "$ref": "#/entities/AdminEmail" },
+      "description": "Lista de administradores extras autorizados via WriteBatch atômico com admin_key_proofs"
+    },
+    "/admin_key_proofs/{proofId}": {
+      "schema": { "$ref": "#/entities/AdminKeyProof" },
+      "description": "Coleção write-only para validação server-side do hash SHA-256 da chave de acesso"
+    }
+  }
+}

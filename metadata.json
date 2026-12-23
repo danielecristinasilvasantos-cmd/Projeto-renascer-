@@ -1,0 +1,6 @@
+{
+  "name": "Projeto Renascer — Gestão de Jiu-Jitsu",
+  "description": "Sistema de gestão e cadastro de alunos de Jiu-Jitsu do Projeto Social Renascer — Capão Redondo, São Paulo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
